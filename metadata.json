@@ -1,0 +1,6 @@
+{
+  "name": "Class 8 Hub",
+  "description": "Vibrant 3D-cartoon & sticker hub for Class 8 with Class Stars, Sir ke Dialogues chalkboard, GK & Math Quiz with leaderboard, Doubt Box, and live Firebase cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -12,18 +12,18 @@ const STORAGE_THEME_KEY = 'class8_hub_royal_cyber_mode_v2';
 const ADMIN_LAYER1_USER = 'Aditya2026';
 const ADMIN_LAYER2_PASS = '967046';
 
-const FIRESTORE_DATABASE_ID = 'ai-studio-class8hub-c802671c-e623-47d6-b979-d421738ec7d2';
 const FIRESTORE_COLLECTION = 'class8hub';
 const FIRESTORE_DOC_ID = 'liveData';
 
 // Permanently active default Firebase Cloud Sync config for all Class 8 Hub visitors
 const DEFAULT_FIREBASE_CONFIG = {
-  apiKey: 'AIzaSyAHwe3USmLt1w10k_OoMFrioxNDQ_t8NxI',
-  authDomain: 'iconic-slate-tbvhw.firebaseapp.com',
-  projectId: 'iconic-slate-tbvhw',
-  storageBucket: 'iconic-slate-tbvhw.firebasestorage.app',
-  messagingSenderId: '667016749966',
-  appId: '1:667016749966:web:1058df642b16bf081dfadf',
+  apiKey: 'AIzaSyBwkmoj9Imv58f4e58AdSVJUdUudt8fI-c',
+  authDomain: 'class-8-hub.firebaseapp.com',
+  projectId: 'class-8-hub',
+  storageBucket: 'class-8-hub.firebasestorage.app',
+  messagingSenderId: '555280889480',
+  appId: '1:555280889480:web:3e97590b3ddc683dfb113d',
+  measurementId: 'G-6LQ4WY5YTL',
 };
 
 const IMAGE_FILES = {
@@ -1339,32 +1339,36 @@ async function connectFirebaseCloud(config, { saveConfig = false, showNotice = f
     let existing = appMod.getApps().find((a) => a.name === appName);
     if (
       existing &&
-      (existing.options.apiKey !== effectiveConfig.apiKey ||
+      (!firebaseState.connected ||
+        existing.options.apiKey !== effectiveConfig.apiKey ||
         existing.options.projectId !== effectiveConfig.projectId ||
         existing.options.appId !== effectiveConfig.appId)
     ) {
+      try {
+        if (firebaseState.db && typeof fsMod.terminate === 'function') {
+          await fsMod.terminate(firebaseState.db);
+        }
+      } catch {
+        // Ignore terminate errors on stale instances
+      }
+      firebaseState.db = null;
       await appMod.deleteApp(existing);
       existing = undefined;
     }
 
     const fbApp = existing || appMod.initializeApp(effectiveConfig, appName);
 
-    // Enable long-polling auto-detection for reliable connections across mobile/iframe networks,
-    // and strictly connect to the named Firestore database (never default getFirestore(fbApp)).
+    // Initialize Firestore with experimentalForceLongPolling: true on the Standard "(default)" database
+    let db;
     try {
-      fsMod.initializeFirestore(
-        fbApp,
-        { experimentalAutoDetectLongPolling: true },
-        FIRESTORE_DATABASE_ID
-      );
+      db = fsMod.initializeFirestore(fbApp, { experimentalForceLongPolling: true });
     } catch {
-      // Already initialized on this app instance; getFirestore below retrieves the named instance
+      db = fsMod.getFirestore(fbApp);
     }
-    const db = fsMod.getFirestore(fbApp, FIRESTORE_DATABASE_ID);
 
     const ref = fsMod.doc(db, FIRESTORE_COLLECTION, FIRESTORE_DOC_ID);
     currentStep = 'Firestore read';
-    const snap = await withTimeout(fsMod.getDoc(ref), 15000, 'Firestore read');
+    const snap = await withTimeout(fsMod.getDoc(ref), 35000, 'Firestore read');
 
     if (snap.exists()) {
       const rawCloud = snap.data();
@@ -1401,7 +1405,7 @@ async function connectFirebaseCloud(config, { saveConfig = false, showNotice = f
         currentStep = 'Firestore write';
         await withTimeout(
           fsMod.setDoc(ref, sanitizeForFirestore(cloudData)),
-          15000,
+          35000,
           'Firestore write'
         );
       } else {
@@ -1411,7 +1415,7 @@ async function connectFirebaseCloud(config, { saveConfig = false, showNotice = f
           currentStep = 'Firestore write';
           await withTimeout(
             fsMod.setDoc(ref, sanitizeForFirestore(cloudData)),
-            15000,
+            35000,
             'Firestore write'
           );
         }
@@ -1421,7 +1425,7 @@ async function connectFirebaseCloud(config, { saveConfig = false, showNotice = f
       currentStep = 'Firestore write';
       await withTimeout(
         fsMod.setDoc(ref, sanitizeForFirestore(state.data)),
-        15000,
+        35000,
         'Firestore write'
       );
     }
@@ -1519,7 +1523,7 @@ async function pushStateToFirebase() {
     const ref = firebaseState.fsMod.doc(firebaseState.db, FIRESTORE_COLLECTION, FIRESTORE_DOC_ID);
     await withTimeout(
       firebaseState.fsMod.setDoc(ref, sanitizeForFirestore(state.data)),
-      15000,
+      35000,
       'Firestore write'
     );
     firebaseState.pendingPush = false;
@@ -1536,7 +1540,7 @@ async function pullStateFromFirebase() {
   if (!firebaseState.connected || !firebaseState.db || !firebaseState.fsMod) return false;
   try {
     const ref = firebaseState.fsMod.doc(firebaseState.db, FIRESTORE_COLLECTION, FIRESTORE_DOC_ID);
-    const snap = await withTimeout(firebaseState.fsMod.getDoc(ref), 15000, 'Firestore read');
+    const snap = await withTimeout(firebaseState.fsMod.getDoc(ref), 35000, 'Firestore read');
     if (snap.exists()) {
       state.data = normalizeClassData(snap.data());
       saveLocalDataOnly(state.data);
@@ -2705,7 +2709,7 @@ function renderAdminFirebaseTab() {
         <div>
           <h3 style="font-size:1.3rem;">☁️ Firebase Cloud Sync Settings</h3>
           <p style="font-size:0.84rem;color:var(--text-muted);margin-top:3px;">
-            Synced to named Firestore DB (<code>${FIRESTORE_DATABASE_ID}</code> → <code>${FIRESTORE_COLLECTION}/${FIRESTORE_DOC_ID}</code>) in real time.
+            Synced to Firestore <code>(default)</code> → <code>${FIRESTORE_COLLECTION}/${FIRESTORE_DOC_ID}</code> in real time.
           </p>
         </div>
         <span id="admin-fb-status-badge" style="padding:6px 14px;border-radius:999px;font-size:0.8rem;font-weight:800;background:${badgeBg};color:${badgeColor};border:1px solid ${badgeBorder};">
@@ -4095,7 +4099,7 @@ function bootstrapApp() {
     }, 450);
   }
 
-  // Permanently auto-connect to Firebase Cloud Sync (iconic-slate-tbvhw -> named DB -> class8hub/liveData) on load
+  // Permanently auto-connect to Firebase Cloud Sync (class-8-hub -> (default) -> class8hub/liveData) on load
   void connectFirebaseCloud(DEFAULT_FIREBASE_CONFIG, { saveConfig: false, showNotice: false });
 }
 

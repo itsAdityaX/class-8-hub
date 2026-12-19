@@ -675,9 +675,31 @@ function compressImageFile(file, maxSize = 900, quality = 0.8) {
 
 const confettiParticles = [];
 let confettiAnimId = null;
+let confettiResizeBound = false;
+const MAX_CONFETTI_PARTICLES = 340;
+
+function pushParticle(p) {
+  if (confettiParticles.length >= MAX_CONFETTI_PARTICLES) {
+    confettiParticles.shift();
+  }
+  confettiParticles.push(p);
+}
+
+function drawStarShape(ctx, outerR, innerR, points = 5) {
+  ctx.beginPath();
+  for (let i = 0; i < points * 2; i += 1) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const ang = (Math.PI / points) * i - Math.PI / 2;
+    const x = Math.cos(ang) * r;
+    const y = Math.sin(ang) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
 
 function ensureConfettiLoop() {
-  if (confettiAnimId !== null) return;
   const canvas = document.getElementById('confetti-canvas');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
@@ -687,30 +709,74 @@ function ensureConfettiLoop() {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
   };
+  if (!confettiResizeBound) {
+    confettiResizeBound = true;
+    window.addEventListener('resize', resize, { passive: true });
+  }
+  if (confettiAnimId !== null) return;
   resize();
 
   const tick = () => {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     for (let i = confettiParticles.length - 1; i >= 0; i -= 1) {
       const p = confettiParticles[i];
+      p.prevX = p.x;
+      p.prevY = p.y;
       p.x += p.vx;
       p.y += p.vy;
       p.vy += p.gravity;
-      p.vx *= 0.99;
+      p.vx *= p.drag || 0.988;
+      p.vy *= p.dragY || 0.996;
       p.rot += p.vRot;
+      p.phase += 0.14;
       p.life -= 1;
 
-      if (p.life <= 0 || p.y > canvas.height + 40) {
+      if (p.life <= 0 || p.y > canvas.height + 60) {
         confettiParticles.splice(i, 1);
         continue;
       }
 
+      const fadeAlpha = Math.max(0, Math.min(1, p.life / (p.fadeOut || 36)));
       ctx.save();
-      ctx.globalAlpha = Math.max(0, Math.min(1, p.life / 40));
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.rot);
-      ctx.fillStyle = p.color;
-      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      ctx.globalAlpha = p.twinkle ? fadeAlpha * (0.45 + 0.55 * Math.abs(Math.sin(p.phase))) : fadeAlpha;
+
+      if (p.kind === 'firework') {
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = p.w;
+        ctx.lineCap = 'round';
+        ctx.shadowColor = p.color;
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.moveTo(p.prevX, p.prevY);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+      } else if (p.kind === 'star') {
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = p.color;
+        ctx.shadowColor = p.color;
+        ctx.shadowBlur = 8;
+        drawStarShape(ctx, p.w, p.w * 0.44, 5);
+      } else if (p.kind === 'glitter') {
+        ctx.translate(p.x, p.y);
+        ctx.fillStyle = p.color;
+        ctx.shadowColor = p.color;
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.w * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.kind === 'ribbon') {
+        ctx.translate(p.x + Math.sin(p.phase) * 3, p.y);
+        ctx.rotate(p.rot);
+        const flutter = Math.max(0.25, Math.abs(Math.cos(p.phase)));
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.w / 2, (-p.h * flutter) / 2, p.w, p.h * flutter);
+      } else {
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      }
       ctx.restore();
     }
 
@@ -725,44 +791,138 @@ function ensureConfettiLoop() {
   confettiAnimId = requestAnimationFrame(tick);
 }
 
-function spawnConfettiBurst(originXRatio, originYRatio, angleDeg, spreadDeg, count = 48) {
-  const colors = ['#F5C518', '#00F5FF', '#F43F5E', '#A855F7', '#10B981', '#FDE047', '#38BDF8'];
+function spawnConfettiBurst(originXRatio, originYRatio, angleDeg, spreadDeg, count = 48, powerScale = 1) {
+  const colors = ['#F5C518', '#00F5FF', '#F43F5E', '#A855F7', '#10B981', '#FDE047', '#38BDF8', '#FB7185'];
   const w = window.innerWidth;
   const h = window.innerHeight;
   const ox = w * originXRatio;
   const oy = h * originYRatio;
+  const heightBoost = Math.max(0.88, Math.min(1.38, h / 760)) * powerScale;
 
   for (let i = 0; i < count; i += 1) {
     const angle = ((angleDeg + (Math.random() - 0.5) * spreadDeg) * Math.PI) / 180;
-    const speed = 7 + Math.random() * 11;
-    confettiParticles.push({
+    const speed = (8.5 + Math.random() * 13) * heightBoost;
+    const roll = Math.random();
+    let kind = 'confetti';
+    let pw = 7 + Math.random() * 6;
+    let ph = 4 + Math.random() * 5;
+    let gravity = 0.25 + Math.random() * 0.1;
+    let twinkle = false;
+
+    if (roll < 0.28) {
+      kind = 'ribbon';
+      pw = 13 + Math.random() * 9;
+      ph = 4 + Math.random() * 3.5;
+      gravity = 0.2 + Math.random() * 0.08;
+    } else if (roll < 0.46) {
+      kind = 'star';
+      pw = 5.5 + Math.random() * 4;
+      ph = pw;
+      gravity = 0.22 + Math.random() * 0.08;
+    } else if (roll < 0.66) {
+      kind = 'glitter';
+      pw = 4 + Math.random() * 4;
+      ph = pw;
+      gravity = 0.16 + Math.random() * 0.08;
+      twinkle = true;
+    }
+
+    pushParticle({
+      kind,
       x: ox,
       y: oy,
+      prevX: ox,
+      prevY: oy,
       vx: Math.cos(angle) * speed,
       vy: -Math.sin(angle) * speed,
-      gravity: 0.28 + Math.random() * 0.12,
-      w: 6 + Math.random() * 6,
-      h: 4 + Math.random() * 5,
+      gravity,
+      drag: 0.986,
+      dragY: 0.996,
+      w: pw,
+      h: ph,
       rot: Math.random() * Math.PI * 2,
-      vRot: (Math.random() - 0.5) * 0.28,
-      color: colors[Math.floor(Math.random() * colors.length)],
-      life: 75 + Math.floor(Math.random() * 55),
+      vRot: (Math.random() - 0.5) * 0.3,
+      phase: Math.random() * Math.PI * 2,
+      twinkle,
+      color: kind === 'glitter' && Math.random() < 0.6
+        ? '#FEF08A'
+        : colors[Math.floor(Math.random() * colors.length)],
+      life: 92 + Math.floor(Math.random() * 64),
+      fadeOut: 34,
+    });
+  }
+  ensureConfettiLoop();
+}
+
+function spawnFireworkBurst(xRatio, yRatio, count = 34) {
+  const palettes = [
+    ['#F5C518', '#FEF08A', '#FDE047', '#FFFFFF'],
+    ['#00F5FF', '#38BDF8', '#A855F7', '#FDE047'],
+    ['#F43F5E', '#FB7185', '#F5C518', '#FFFFFF'],
+    ['#10B981', '#00F5FF', '#FEF08A', '#38BDF8'],
+  ];
+  const palette = palettes[Math.floor(Math.random() * palettes.length)];
+  const ox = window.innerWidth * xRatio;
+  const oy = window.innerHeight * yRatio;
+
+  for (let i = 0; i < count; i += 1) {
+    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.2;
+    const speed = 3.2 + Math.random() * 6.8;
+    pushParticle({
+      kind: 'firework',
+      x: ox,
+      y: oy,
+      prevX: ox,
+      prevY: oy,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      gravity: 0.09,
+      drag: 0.96,
+      dragY: 0.96,
+      w: 2.4 + Math.random() * 1.6,
+      h: 2.4,
+      rot: 0,
+      vRot: 0,
+      phase: Math.random() * Math.PI * 2,
+      twinkle: true,
+      color: palette[Math.floor(Math.random() * palette.length)],
+      life: 38 + Math.floor(Math.random() * 24),
+      fadeOut: 22,
     });
   }
   ensureConfettiLoop();
 }
 
 function fireDualPartyPoppers() {
-  spawnConfettiBurst(0.02, 0.94, 58, 42, 60);
-  spawnConfettiBurst(0.98, 0.94, 122, 42, 60);
+  // Powerful simultaneous Dual Side Party Popper Cannons (Bottom-Left + Bottom-Right)
+  spawnConfettiBurst(0.02, 0.96, 58, 42, 68, 1.15);
+  spawnConfettiBurst(0.98, 0.96, 122, 42, 68, 1.15);
+
+  // Secondary high-arcing ribbon & golden glitter volley
   setTimeout(() => {
-    spawnConfettiBurst(0.04, 0.88, 54, 46, 42);
-    spawnConfettiBurst(0.96, 0.88, 126, 46, 42);
-  }, 240);
+    spawnConfettiBurst(0.04, 0.9, 54, 46, 48, 1.05);
+    spawnConfettiBurst(0.96, 0.9, 126, 46, 48, 1.05);
+  }, 220);
+
+  // Background Skyrocket Radial Firework Bursts
+  setTimeout(() => spawnFireworkBurst(0.22, 0.24, 34), 120);
+  setTimeout(() => spawnFireworkBurst(0.78, 0.22, 34), 280);
+  setTimeout(() => spawnFireworkBurst(0.5, 0.16, 40), 480);
+  setTimeout(() => spawnFireworkBurst(0.32, 0.34, 28), 700);
 }
 
 function fireQuickCelebration() {
-  spawnConfettiBurst(0.5, 0.72, 90, 95, 52);
+  spawnConfettiBurst(0.5, 0.72, 90, 95, 52, 0.95);
+}
+
+function triggerPartyVibration() {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate([80, 40, 120]);
+    }
+  } catch {
+    // Vibration optional on unsupported devices
+  }
 }
 
 let sharedAudioCtx = null;
@@ -791,6 +951,69 @@ function playPopSound() {
     gain.connect(ctx.destination);
     osc.start();
     osc.stop(ctx.currentTime + 0.15);
+  } catch {
+    // Audio playback optional
+  }
+}
+
+function playMegaCelebrationSound() {
+  try {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
+    const now = ctx.currentTime;
+
+    // 1. Crisp Party Popper "POP!" thump + filtered burst
+    const popOsc = ctx.createOscillator();
+    const popGain = ctx.createGain();
+    popOsc.type = 'sine';
+    popOsc.frequency.setValueAtTime(190, now);
+    popOsc.frequency.exponentialRampToValueAtTime(48, now + 0.09);
+    popGain.gain.setValueAtTime(0.32, now);
+    popGain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    popOsc.connect(popGain);
+    popGain.connect(ctx.destination);
+    popOsc.start(now);
+    popOsc.stop(now + 0.12);
+
+    const bufferSize = Math.floor(ctx.sampleRate * 0.08);
+    const noiseBuf = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    for (let i = 0; i < bufferSize; i += 1) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1400, now);
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.24, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(ctx.destination);
+    noise.start(now);
+    noise.stop(now + 0.09);
+
+    // 2. Joyful Celebratory Sparkle Chime Arpeggio (C5 -> E5 -> G5 -> C6)
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((freq, idx) => {
+      const start = now + 0.06 + idx * 0.075;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = idx === notes.length - 1 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.15, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.34);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.36);
+    });
   } catch {
     // Audio playback optional
   }
@@ -1465,12 +1688,13 @@ async function connectFirebaseCloud(config, { saveConfig = false, showNotice = f
         saveLocalDataOnly(incoming);
         renderTopBanners();
 
-        // Fire birthday confetti if synced cloud birthdays match today on initial load
+        // Fire Mega Birthday Celebration if synced cloud birthdays match today on initial load
         if (firstSnapshot) {
           firstSnapshot = false;
           const bdayInfo = getBirthdayStatus(state.data.students);
-          if (bdayInfo.isToday) {
-            setTimeout(() => fireDualPartyPoppers(), 300);
+          if (bdayInfo.isToday && !state.autoCelebratedOnLoad) {
+            state.autoCelebratedOnLoad = true;
+            setTimeout(() => triggerMegaBirthdayCelebration({ showPopup: true, fromAuto: true }), 320);
           }
         }
 
@@ -1664,6 +1888,8 @@ const state = {
   lightboxIndex: null,
   founderModalOpen: false,
   founderShowVip: false,
+  celebrationModalOpen: false,
+  autoCelebratedOnLoad: false,
 
   // Secret 5-Tap Crown Counter
   crownTaps: 0,
@@ -3163,6 +3389,85 @@ function renderModals() {
   lightboxRoot.innerHTML = '';
 }
 
+function getBirthdayCelebrationContent() {
+  const info = getBirthdayStatus(state.data.students);
+  if (info.isToday && info.todayStudents.length > 0) {
+    const names = info.todayStudents.map((s) => s.name).join(' & ');
+    return {
+      isToday: true,
+      nameUpper: names.toUpperCase(),
+      kicker: '🎂 OFFICIAL CLASS 8 BIRTHDAY BLAST',
+      subtitle: `Wishing ${names} an epic year full of top marks, fun, and Class 8 memories! ✨`,
+    };
+  }
+  const up = info.upcomingStudent || { name: 'Saket Mani Pandey', birthday: '02-01' };
+  const dateLabel = formatMonthDayLabel(up.birthday) || '1 Feb';
+  return {
+    isToday: false,
+    nameUpper: String(up.name || 'CLASS 8 STAR').toUpperCase(),
+    kicker: `🎉 UPCOMING STAR • ${dateLabel.toUpperCase()}`,
+    subtitle: `Pre-party blast for ${up.name}'s upcoming birthday on ${dateLabel}! Tap Blast Again for more fireworks! 🎆`,
+  };
+}
+
+function renderCelebrationOverlay() {
+  const root = document.getElementById('celebration-root');
+  if (!root) return;
+  if (!state.celebrationModalOpen) {
+    root.innerHTML = '';
+    return;
+  }
+  const info = getBirthdayCelebrationContent();
+  root.innerHTML = `
+    <div
+      class="bday-overlay-backdrop"
+      data-action="close-celebration-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Birthday Celebration Popup"
+    >
+      <div class="bday-overlay-card" data-action="celebration-card-noop">
+        <div class="bday-emoji-stage" aria-hidden="true">
+          <span class="bday-bounce-emoji">👑</span>
+          <span class="bday-bounce-emoji delay">🎂</span>
+          <span class="bday-bounce-emoji delay-2">🥳</span>
+        </div>
+        <div class="bday-kicker">${escapeHtml(info.kicker)}</div>
+        <h2 class="bday-hero-title">🎉 HAPPY BIRTHDAY ${escapeHtml(info.nameUpper)}! 🎉</h2>
+        <p class="bday-hero-sub">${escapeHtml(info.subtitle)}</p>
+        <div class="bday-actions-row">
+          <button type="button" class="bday-blast-btn" data-action="blast-again">
+            💥 Blast Again!
+          </button>
+        </div>
+        <div>
+          <button type="button" class="bday-close-hint-btn" data-action="close-celebration">
+            Tap anywhere to close ✕
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function triggerMegaBirthdayCelebration({ showPopup = true, fromAuto = false } = {}) {
+  fireDualPartyPoppers();
+  if (!fromAuto) {
+    triggerPartyVibration();
+    playMegaCelebrationSound();
+  } else {
+    try {
+      playMegaCelebrationSound();
+    } catch {
+      // Optional before user gesture
+    }
+  }
+  if (showPopup) {
+    state.celebrationModalOpen = true;
+    renderCelebrationOverlay();
+  }
+}
+
 function bindVipCardTilt() {
   const stage = document.querySelector('[data-vip-tilt-stage]');
   const card = document.querySelector('[data-vip-tilt-card]');
@@ -3973,6 +4278,29 @@ document.addEventListener('click', (e) => {
     return;
   }
 
+  if (action === 'blast-again') {
+    e.stopPropagation();
+    triggerMegaBirthdayCelebration({ showPopup: true, fromAuto: false });
+    return;
+  }
+
+  if (action === 'close-celebration') {
+    e.stopPropagation();
+    state.celebrationModalOpen = false;
+    renderCelebrationOverlay();
+    return;
+  }
+
+  if (action === 'close-celebration-backdrop') {
+    state.celebrationModalOpen = false;
+    renderCelebrationOverlay();
+    return;
+  }
+
+  if (action === 'celebration-card-noop') {
+    return;
+  }
+
   if (action === 'admin-fb-disconnect') {
     disconnectFirebaseCloud();
   }
@@ -3980,7 +4308,10 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (state.lightboxIndex !== null) {
+    if (state.celebrationModalOpen) {
+      state.celebrationModalOpen = false;
+      renderCelebrationOverlay();
+    } else if (state.lightboxIndex !== null) {
       state.lightboxIndex = null;
       renderModals();
     } else if (
@@ -4010,8 +4341,7 @@ function bootstrapApp() {
   const celebrateBtn = document.getElementById('celebrate-btn');
   if (celebrateBtn) {
     celebrateBtn.addEventListener('click', () => {
-      fireDualPartyPoppers();
-      playPopSound();
+      triggerMegaBirthdayCelebration({ showPopup: true, fromAuto: false });
     });
   }
 
@@ -4091,11 +4421,12 @@ function bootstrapApp() {
 
   renderCurrentView();
 
-  // Auto-fire Dual Side Party Poppers if today matches any student's public birthday
+  // Auto-fire Mega Birthday Celebration if today matches any student's public birthday
   const bdayInfo = getBirthdayStatus(state.data.students);
-  if (bdayInfo.isToday) {
+  if (bdayInfo.isToday && !state.autoCelebratedOnLoad) {
+    state.autoCelebratedOnLoad = true;
     setTimeout(() => {
-      fireDualPartyPoppers();
+      triggerMegaBirthdayCelebration({ showPopup: true, fromAuto: true });
     }, 450);
   }
 

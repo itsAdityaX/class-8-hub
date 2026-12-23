@@ -4432,6 +4432,137 @@ function bootstrapApp() {
 
   // Permanently auto-connect to Firebase Cloud Sync (class-8-hub -> (default) -> class8hub/liveData) on load
   void connectFirebaseCloud(DEFAULT_FIREBASE_CONFIG, { saveConfig: false, showNotice: false });
+
+  // Register lightweight PWA service worker & install prompt support
+  initPwaSupport();
+}
+
+function initPwaSupport() {
+  const installBtn = document.getElementById('pwa-install-btn');
+  const guideRoot = document.getElementById('pwa-install-root');
+  const offlineBadge = document.getElementById('offline-badge');
+
+  const isStandalone = () =>
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+    window.navigator.standalone === true;
+
+  const isIosSafari = () => {
+    const ua = window.navigator.userAgent || '';
+    const isIos = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isSafari = /safari/i.test(ua) && !/crios|fxios|edgios|opios/i.test(ua);
+    return isIos && isSafari;
+  };
+
+  let deferredInstallPrompt = null;
+
+  const closeIosGuide = () => {
+    if (guideRoot) guideRoot.innerHTML = '';
+  };
+
+  const openIosGuide = () => {
+    if (!guideRoot) return;
+    guideRoot.innerHTML = `
+      <div class="pwa-guide-backdrop" id="pwa-guide-backdrop" role="dialog" aria-modal="true" aria-labelledby="pwa-guide-title">
+        <div class="pwa-guide-card">
+          <button type="button" class="pwa-guide-close" id="pwa-guide-close" aria-label="Close install instructions">✕</button>
+          <img src="./apple-touch-icon.png" alt="Class 8 Hub icon" class="pwa-guide-icon" />
+          <h3 id="pwa-guide-title" class="pwa-guide-title">Install Class 8 Hub</h3>
+          <p class="pwa-guide-text">
+            Tap the <strong>Share</strong> button in Safari, then choose <strong>Add to Home Screen</strong> to launch Class 8 Hub like a native app.
+          </p>
+          <button type="button" class="pwa-guide-ok" id="pwa-guide-ok">Got It</button>
+        </div>
+      </div>
+    `;
+    const backdrop = document.getElementById('pwa-guide-backdrop');
+    const closeBtn = document.getElementById('pwa-guide-close');
+    const okBtn = document.getElementById('pwa-guide-ok');
+    if (closeBtn) closeBtn.addEventListener('click', closeIosGuide);
+    if (okBtn) okBtn.addEventListener('click', closeIosGuide);
+    if (backdrop) {
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) closeIosGuide();
+      });
+    }
+  };
+
+  const syncInstallButton = () => {
+    if (!installBtn) return;
+    if (isStandalone()) {
+      installBtn.classList.add('hidden');
+      return;
+    }
+    if (deferredInstallPrompt || isIosSafari()) {
+      installBtn.classList.remove('hidden');
+    } else {
+      installBtn.classList.add('hidden');
+    }
+  };
+
+  if (installBtn) {
+    installBtn.addEventListener('click', async () => {
+      if (deferredInstallPrompt) {
+        try {
+          deferredInstallPrompt.prompt();
+          const result = await deferredInstallPrompt.userChoice;
+          if (result && result.outcome === 'accepted') {
+            showToast('📲 Class 8 Hub installed!');
+          }
+        } catch {
+          // Ignore cancelled/unsupported prompt errors
+        } finally {
+          deferredInstallPrompt = null;
+          syncInstallButton();
+        }
+        return;
+      }
+      if (isIosSafari() && !isStandalone()) {
+        openIosGuide();
+      }
+    });
+  }
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    syncInstallButton();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    closeIosGuide();
+    syncInstallButton();
+    showToast('✅ Class 8 Hub added to Home Screen!');
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && guideRoot && guideRoot.innerHTML) {
+      closeIosGuide();
+    }
+  });
+
+  const syncOfflineBadge = () => {
+    if (!offlineBadge) return;
+    offlineBadge.classList.toggle('hidden', navigator.onLine !== false);
+  };
+  window.addEventListener('online', syncOfflineBadge);
+  window.addEventListener('offline', syncOfflineBadge);
+  syncOfflineBadge();
+  syncInstallButton();
+
+  // Register basic lightweight service worker (skips Firebase/external requests)
+  if ('serviceWorker' in navigator) {
+    const registerSw = () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {
+        // Silently ignore registration issues on unsupported/restricted origins
+      });
+    };
+    if (document.readyState === 'complete') {
+      registerSw();
+    } else {
+      window.addEventListener('load', registerSw, { once: true });
+    }
+  }
 }
 
 bootstrapApp();

@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Class 8 Hub">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0d2154" />
+      <stop offset="52%" stop-color="#081230" />
+      <stop offset="100%" stop-color="#060918" />
+    </linearGradient>
+    <radialGradient id="haloGrad" cx="50%" cy="46%" r="48%">
+      <stop offset="0%" stop-color="#00f5ff" stop-opacity="0.28" />
+      <stop offset="55%" stop-color="#f5c518" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#060918" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00f5ff" />
+      <stop offset="48%" stop-color="#f5c518" />
+      <stop offset="100%" stop-color="#fde047" />
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fef08a" />
+      <stop offset="45%" stop-color="#f5c518" />
+      <stop offset="100%" stop-color="#d97706" />
+    </linearGradient>
+  </defs>
+
+  <!-- Royal Navy Background -->
+  <rect width="512" height="512" rx="112" fill="url(#bgGrad)" />
+  <rect width="512" height="512" rx="112" fill="url(#haloGrad)" />
+
+  <!-- Outer Gold-Cyan Border Ring -->
+  <rect x="26" y="26" width="460" height="460" rx="92" fill="none" stroke="url(#ringGrad)" stroke-width="10" opacity="0.95" />
+  <rect x="46" y="46" width="420" height="420" rx="76" fill="none" stroke="#f5c518" stroke-width="2" opacity="0.32" />
+
+  <!-- Sparkle Accents -->
+  <circle cx="118" cy="118" r="7" fill="#00f5ff" />
+  <circle cx="394" cy="118" r="6" fill="#fef08a" />
+  <circle cx="96" cy="248" r="4" fill="#fde047" opacity="0.8" />
+  <circle cx="416" cy="238" r="5" fill="#00f5ff" opacity="0.85" />
+
+  <!-- Royal Golden Crown -->
+  <g transform="translate(256, 212)">
+    <path
+      d="M-126,56 L-144,-54 L-66,2 L0,-86 L66,2 L144,-54 L126,56 Z"
+      fill="url(#goldGrad)"
+      stroke="#fef9c3"
+      stroke-width="6"
+      stroke-linejoin="round"
+    />
+    <!-- Crown Band -->
+    <rect x="-126" y="56" width="252" height="36" rx="14" fill="#b45309" stroke="#fef08a" stroke-width="4" />
+    <!-- Crown Jewels -->
+    <circle cx="-144" cy="-60" r="14" fill="#00f5ff" stroke="#ffffff" stroke-width="4" />
+    <circle cx="0" cy="-94" r="17" fill="#00f5ff" stroke="#fef08a" stroke-width="5" />
+    <circle cx="144" cy="-60" r="14" fill="#00f5ff" stroke="#ffffff" stroke-width="4" />
+    <circle cx="-64" cy="74" r="9" fill="#00f5ff" />
+    <circle cx="0" cy="74" r="11" fill="#fef08a" />
+    <circle cx="64" cy="74" r="9" fill="#00f5ff" />
+  </g>
+
+  <!-- Crisp "CLASS 8" Label -->
+  <text
+    x="256"
+    y="376"
+    text-anchor="middle"
+    font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif"
+    font-size="68"
+    font-weight="900"
+    letter-spacing="4"
+    fill="#f8fafc"
+  >CLASS <tspan fill="#f5c518">8</tspan></text>
+  <text
+    x="256"
+    y="420"
+    text-anchor="middle"
+    font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif"
+    font-size="30"
+    font-weight="800"
+    letter-spacing="10"
+    fill="#00f5ff"
+  >HUB</text>
+</svg>
